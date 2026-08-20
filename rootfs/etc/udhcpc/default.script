@@ -1,0 +1,37 @@
+#!/bin/sh
+
+case "$1" in
+    deconfig)
+        ip addr flush dev "$interface"
+        rm -f /run/network/ipv4 /run/network/gateway
+        ;;
+    bound|renew)
+        subnet_mask=${subnet:-${mask:-255.255.255.0}}
+        ifconfig "$interface" "$ip" netmask "$subnet_mask" up
+
+        gateway=
+        for candidate in ${router:-}; do
+            gateway=$candidate
+            break
+        done
+        if [ -n "$gateway" ]; then
+            ip route del default 2>/dev/null || true
+            ip route add default via "$gateway" dev "$interface"
+        fi
+
+        : > /etc/resolv.conf
+        for server in ${dns:-}; do
+            echo "nameserver $server" >> /etc/resolv.conf
+        done
+
+        mkdir -p /run/network
+        printf '%s\n' "$ip" > /run/network/ipv4
+        if [ -n "$gateway" ]; then
+            printf '%s\n' "$gateway" > /run/network/gateway
+        else
+            rm -f /run/network/gateway
+        fi
+        ;;
+esac
+
+exit 0

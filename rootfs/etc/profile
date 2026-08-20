@@ -1,0 +1,6 @@
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export HOME=/root
+export USER=root
+export PS1='qemu-poc:\w # '
+
+test -r /etc/motd && cat /etc/motd

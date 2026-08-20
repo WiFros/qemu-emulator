@@ -1,0 +1,67 @@
+#!/bin/sh
+
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export HOME=/root
+export USER=root
+
+echo "[poc-init] init started"
+
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/pts /dev/shm /proc /sys /run /tmp /mnt/data
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+hostname qemu-poc
+
+echo "[poc-init] pseudo filesystems mounted"
+echo "[poc-init] root filesystem is initramfs"
+
+ip link set lo up 2>/dev/null || true
+if [ -e /sys/class/net/eth0 ]; then
+    ip link set eth0 up 2>/dev/null || true
+    echo "[poc-init] virtio network device eth0 detected"
+    if udhcpc -i eth0 -s /etc/udhcpc/default.script -n -q -t 5 -T 1; then
+        if [ -s /run/network/ipv4 ]; then
+            echo "[poc-init] IPv4 address $(cat /run/network/ipv4) configured on eth0"
+        fi
+    else
+        echo "[poc-init] warning: DHCP configuration failed on eth0"
+    fi
+else
+    echo "[poc-init] no eth0 device (network may be disabled)"
+fi
+
+if [ -b /dev/vda ]; then
+    if mount -t ext4 -o rw /dev/vda /mnt/data; then
+        echo "[poc-init] virtio block device /dev/vda mounted at /mnt/data"
+    else
+        echo "[poc-init] warning: /dev/vda exists but could not be mounted"
+    fi
+else
+    echo "[poc-init] no /dev/vda device (data disk may be disabled)"
+fi
+
+if grep -qw 'poc.autotest=1' /proc/cmdline; then
+    echo "[poc-init] starting non-interactive shell self-test"
+    sh -c '
+        echo "[poc-test] shell command executed"
+        echo "[poc-test] uname: $(uname -m)"
+        test -r /proc/1/status && echo "[poc-test] procfs ready"
+        test -r /sys/kernel/uevent_seqnum && echo "[poc-test] sysfs ready"
+        grep -q " /mnt/data " /proc/mounts && echo "[poc-test] virtio-block mounted"
+        test -e /sys/class/net/eth0 && echo "[poc-test] virtio-network present"
+        test -s /run/network/ipv4 && echo "[poc-test] network IPv4 configured"
+        if test -s /run/network/gateway; then
+            gateway=$(cat /run/network/gateway)
+            ping -c 1 -W 2 "$gateway" >/dev/null 2>&1 && echo "[poc-test] network gateway reachable"
+        fi
+    '
+    echo "[poc-init] self-test complete; powering off"
+    sync
+    poweroff -f
+fi
+
+echo "[poc-init] launching interactive shell on ttyAMA0"
+exec setsid cttyhack sh -l

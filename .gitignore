@@ -1,0 +1,5 @@
+.cache/
+.tools/
+images/*
+!images/.gitkeep
+rootfs/.staging/

@@ -1,0 +1,10 @@
+ARM64 QEMU virt PoC
+
+Useful commands:
+  uname -a
+  mount
+  ip link
+  udhcpc -i eth0
+  poweroff -f
+
+QEMU monitor escape: Ctrl-a x
